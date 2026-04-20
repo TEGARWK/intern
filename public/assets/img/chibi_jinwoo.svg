@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 280" fill="none">
+  <!-- SHADOW / GLOW BASE -->
+  <ellipse cx="100" cy="270" rx="50" ry="10" fill="#00A8FF" opacity="0.3"/>
+  
+  <!-- BODY (Black Cloak) -->
+  <path d="M60 140 Q55 200 65 240 L135 240 Q145 200 140 140 Z" fill="#0a0f1e" stroke="#00A8FF" stroke-width="1.5"/>
+  <path d="M70 240 L65 260 L90 255 Z" fill="#0a0f1e" stroke="#00A8FF" stroke-width="1"/>
+  <path d="M130 240 L135 260 L110 255 Z" fill="#0a0f1e" stroke="#00A8FF" stroke-width="1"/>
+  
+  <!-- ARMOR LINES -->
+  <line x1="100" y1="145" x2="100" y2="220" stroke="#00A8FF" stroke-width="0.8" opacity="0.5"/>
+  <line x1="80" y1="160" x2="80" y2="200" stroke="#9D00FF" stroke-width="0.5" opacity="0.4"/>
+  <line x1="120" y1="160" x2="120" y2="200" stroke="#9D00FF" stroke-width="0.5" opacity="0.4"/>
+  
+  <!-- SHOULDER ARMOR -->
+  <ellipse cx="65" cy="145" rx="18" ry="12" fill="#111827" stroke="#00A8FF" stroke-width="1.5"/>
+  <ellipse cx="135" cy="145" rx="18" ry="12" fill="#111827" stroke="#00A8FF" stroke-width="1.5"/>
+  
+  <!-- HEAD -->
+  <circle cx="100" cy="90" r="52" fill="#f5d6a8"/>
+  
+  <!-- HAIR (Dark Black/Blue) -->
+  <path d="M48 90 Q48 35 100 30 Q152 35 152 90 Q150 60 130 50 Q110 42 100 45 Q90 42 70 50 Q50 60 48 90 Z" fill="#111827"/>
+  <path d="M50 85 Q48 95 52 100 L58 90 Z" fill="#111827"/>
+  <path d="M150 85 Q152 95 148 100 L142 90 Z" fill="#111827"/>
+  <!-- Bangs -->
+  <path d="M60 75 Q65 55 78 60 L72 80 Z" fill="#1a1f35"/>
+  <path d="M85 68 Q90 48 100 50 Q110 48 115 68 L108 75 Q100 65 92 75 Z" fill="#1a1f35"/>
+  <path d="M122 60 Q135 55 140 75 L132 80 Z" fill="#1a1f35"/>
+  
+  <!-- EYES -->
+  <!-- Left Eye -->
+  <ellipse cx="80" cy="95" rx="12" ry="10" fill="white"/>
+  <circle cx="82" cy="95" r="6" fill="#00A8FF"/>
+  <circle cx="82" cy="95" r="3" fill="#050914"/>
+  <circle cx="84" cy="93" r="1.5" fill="white"/>
+  <!-- Right Eye -->
+  <ellipse cx="120" cy="95" rx="12" ry="10" fill="white"/>
+  <circle cx="118" cy="95" r="6" fill="#00A8FF"/>
+  <circle cx="118" cy="95" r="3" fill="#050914"/>
+  <circle cx="120" cy="93" r="1.5" fill="white"/>
+  
+  <!-- Eye Glow -->
+  <ellipse cx="80" cy="95" rx="14" ry="12" fill="none" stroke="#00A8FF" stroke-width="0.5" opacity="0.5"/>
+  <ellipse cx="120" cy="95" rx="14" ry="12" fill="none" stroke="#00A8FF" stroke-width="0.5" opacity="0.5"/>
+  
+  <!-- MOUTH (slight smirk) -->
+  <path d="M92 112 Q100 118 108 112" stroke="#8B6B4E" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+  
+  <!-- HOOD -->
+  <path d="M45 95 Q40 55 65 30 Q85 15 100 12 Q115 15 135 30 Q160 55 155 95 Q150 80 140 70 Q120 55 100 52 Q80 55 60 70 Q50 80 45 95 Z" fill="#0a0f1e" stroke="#00A8FF" stroke-width="1" opacity="0.85"/>
+  
+  <!-- AURA EFFECTS -->
+  <circle cx="100" cy="150" r="80" fill="none" stroke="#00A8FF" stroke-width="0.5" opacity="0.15">
+    <animate attributeName="r" values="75;85;75" dur="3s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.15;0.05;0.15" dur="3s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="100" cy="150" r="60" fill="none" stroke="#9D00FF" stroke-width="0.5" opacity="0.1">
+    <animate attributeName="r" values="55;65;55" dur="2.5s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.1;0.03;0.1" dur="2.5s" repeatCount="indefinite"/>
+  </circle>
+  
+  <!-- SPARKLE PARTICLES -->
+  <circle cx="50" cy="120" r="1.5" fill="#00A8FF" opacity="0.7">
+    <animate attributeName="cy" values="120;100;120" dur="4s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.7;0;0.7" dur="4s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="150" cy="130" r="1" fill="#9D00FF" opacity="0.6">
+    <animate attributeName="cy" values="130;110;130" dur="3.5s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.6;0;0.6" dur="3.5s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="70" cy="200" r="1" fill="#00A8FF" opacity="0.5">
+    <animate attributeName="cy" values="200;180;200" dur="5s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.5;0;0.5" dur="5s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="130" cy="190" r="1.2" fill="#9D00FF" opacity="0.4">
+    <animate attributeName="cy" values="190;170;190" dur="4.2s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0.4;0;0.4" dur="4.2s" repeatCount="indefinite"/>
+  </circle>
+</svg>
