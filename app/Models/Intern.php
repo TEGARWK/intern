@@ -28,6 +28,7 @@ class Intern extends Model
         'major',
         'study_program',
         'university_id',
+        'dosen_id',
     ];
 
     protected $appends = ['rank'];

@@ -8,12 +8,13 @@ use App\Models\Holiday;
 use App\Models\Intern;
 use App\Models\PointsLog;
 use App\Traits\RecordsActivity;
+use App\Traits\HandlesAttendanceTime;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
 
 class PetugasScanController extends Controller
 {
-    use RecordsActivity;
+    use RecordsActivity, HandlesAttendanceTime;
 
     /**
      * Process QR code scan from petugas scanner
@@ -109,20 +110,37 @@ class PetugasScanController extends Controller
         $flagReason = null;
 
         if ($scanType === 'check_in') {
-            // Check for late penalty using admin settings
+            // Check for hard cut-off (Too late to even start)
             $workStart = Carbon::parse($rules->work_start_time);
-            $limit = $workStart->copy()->addMinutes($rules->late_tolerance_minutes ?? 15);
+            $tolerance = $rules->late_tolerance_minutes ?? 30;
+            $limit = $workStart->copy()->addMinutes($tolerance);
             
             if ($now->format('H:i:s') > $limit->format('H:i:s')) {
+                return response()->json([
+                    'success' => false,
+                    'title' => 'TOO_LATE',
+                    'message' => 'SCAN_REJECTED: Entry window closed. You are past the ' . $tolerance . ' min tolerance limit (' . $limit->format('H:i') . ').',
+                    'type' => 'error',
+                    'intern' => $this->formatInternData($intern)
+                ]);
+            }
+
+            // Flag as late if past work_start but within tolerance (redundant here since we reject past tolerance, but keeps logic solid)
+            // If they are exactly at the limit, we could flag them. 
+            // Better yet, in this strict mode, if they are late at all but before limit, we flag.
+            if ($now->format('H:i:s') > $workStart->format('H:i:s')) {
                 $status = 'flagged';
                 $flagReason = 'LATE_CHECK_IN';
-                // Award Penalty (offset check-in bonus)
-                $this->awardXP($intern->id, 'attendance_penalty', $rules->penalty_xp ?? -5);
+                $penalty = $rules->penalty_xp ?? -10;
+                $this->awardXP($intern->id, 'attendance_penalty', $penalty);
             }
 
             // Award check-in XP
-            $xpAwarded = $rules->checkin_xp ?? 5;
-            $this->awardXP($intern->id, 'scan_check_in', $xpAwarded);
+            $checkinXP = $rules->checkin_xp ?? 10;
+            $this->awardXP($intern->id, 'scan_check_in', $checkinXP);
+            
+            // Calculate Net XP for display
+            $xpAwarded = $checkinXP + ($status === 'flagged' ? ($rules->penalty_xp ?? -10) : 0);
 
         } else {
             // Check-out logic
@@ -134,24 +152,27 @@ class PetugasScanController extends Controller
             if ($now->format('H:i:s') < $earlyLeaveLimit->format('H:i:s')) {
                 $status = 'flagged';
                 $flagReason = 'EARLY_LEAVE';
-                // Award Penalty
-                $this->awardXP($intern->id, 'attendance_penalty', $rules->penalty_xp ?? -5);
+                $penalty = $rules->penalty_xp ?? -10;
+                $this->awardXP($intern->id, 'attendance_penalty', $penalty);
+                $title = 'EARLY_LEAVE'; // Specific warning title
             }
 
-            // Calculate work hours
-            $hoursWorked = $this->calculateWorkHours($intern->id, $today, $now);
+            // Calculate work hours using Hard Protocol logic (Trait)
+            $settlement = $this->settleAttendanceXP($intern->id);
+            $xpAwarded = $settlement['regular'] + $settlement['overtime'];
             
-            // Get minimum work hours from admin settings (convert minutes to hours)
-            $minWorkHours = ($rules->min_work_minutes ?? 480) / 60; // Default 8 hours
+            // Still check for incomplete hours for flagging purposes
+            $hoursWorked = $this->calculateWorkHours($intern->id, $today, $now);
+            $minWorkHours = ($rules->min_work_minutes ?? 480) / 60;
 
-            if ($hoursWorked >= $minWorkHours) {
-                // Fair XP Calculation: Base + (Multiplier * Hours)
-                $baseXp = $rules->checkout_xp ?? 0;
-                $multiplier = $rules->checkout_xp_multiplier ?? 2.0;
-
-                $xpAwarded = $baseXp + (int) floor($hoursWorked * $multiplier);
-                
-                $this->awardXP($intern->id, 'scan_check_out', $xpAwarded);
+            if ($hoursWorked < $minWorkHours) {
+                if ($status !== 'flagged') {
+                    $status = 'flagged';
+                    $flagReason = 'INCOMPLETE_HOURS';
+                }
+                $title = 'DUTY_INCOMPLETE';
+            } else {
+                $title = 'SUCCESS';
             }
         }
 
@@ -175,12 +196,20 @@ class PetugasScanController extends Controller
         ]);
 
         $actionLabel = $scanType === 'check_in' ? 'CHECK_IN' : 'CHECK_OUT';
+        $xpMessage = $xpAwarded >= 0 ? "+{$xpAwarded} XP" : "{$xpAwarded} XP";
+        
         $message = $scanType === 'check_in' 
-            ? "LOGIN CONFIRMED. Work cycle started. +{$xpAwarded} XP"
-            : "LOGOUT CONFIRMED. +{$xpAwarded} XP awarded.";
+            ? "LOGIN CONFIRMED. Work cycle started. [NET: {$xpMessage}]"
+            : "LOGOUT CONFIRMED. [NET: {$xpMessage}] awarded.";
 
         if ($status === 'flagged') {
-            $message .= " [FLAGGED: {$flagReason}]";
+            if ($flagReason === 'EARLY_LEAVE') {
+                $message = "WARNING: Early leave detected. Penalty applied. [NET: {$xpMessage}]";
+            } elseif ($flagReason === 'INCOMPLETE_HOURS') {
+                $message = "SYSTEM_ALERT: Total duty hours incomplete (< " . floor($minWorkHours) . "h). No completion XP.";
+            } else {
+                $message .= " [FLAGGED: {$flagReason}]";
+            }
         }
 
         return response()->json([
@@ -188,6 +217,7 @@ class PetugasScanController extends Controller
             'message' => $message,
             'type' => 'success',
             'action' => $actionLabel,
+            'title' => $status === 'flagged' ? 'WARNING' : 'SUCCESS',
             'intern' => $this->formatInternData($intern),
             'xp_awarded' => $xpAwarded,
             'flagged' => $status === 'flagged',

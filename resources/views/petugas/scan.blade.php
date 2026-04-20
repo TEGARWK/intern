@@ -333,8 +333,11 @@
         const xpEl = document.getElementById('result-xp');
         const messageEl = document.getElementById('result-message');
 
-        // Set icon
-        if (data.success) {
+        // Set icon & color
+        if (data.type === 'warning') {
+            iconEl.className = 'w-16 h-16 rounded-full flex items-center justify-center mx-auto bg-yellow-500/20 border border-yellow-500 text-yellow-500';
+            iconEl.innerHTML = '<svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>';
+        } else if (data.success) {
             iconEl.className = 'w-16 h-16 rounded-full flex items-center justify-center mx-auto bg-green-500/20 border border-green-500 text-green-500';
             iconEl.innerHTML = '<svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>';
         } else {
@@ -343,9 +346,9 @@
         }
 
         // Set content
-        nameEl.textContent = data.intern?.name || (data.success ? 'SUCCESS' : 'ERROR');
-        actionEl.textContent = data.action || '';
-        xpEl.textContent = data.xp_awarded ? `+${data.xp_awarded} XP` : '';
+        nameEl.textContent = data.intern?.name || data.title || (data.success ? 'SUCCESS' : 'SYSTEM_REJECT');
+        actionEl.textContent = data.action || data.title || '';
+        xpEl.textContent = data.xp_awarded ? (data.xp_awarded >= 0 ? `+${data.xp_awarded} XP` : `${data.xp_awarded} XP`) : '';
         messageEl.textContent = data.message || '';
 
         // Show overlay

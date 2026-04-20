@@ -12,6 +12,9 @@ class AttendanceRule extends Model
         'min_work_minutes',
         'late_tolerance_minutes',
         'early_leave_tolerance_minutes',
+        'break_start_time',
+        'break_end_time',
+        'max_overtime_minutes',
         // 'latitude', 'longitude', 'radius_meters', // Removed as per user request
         'work_days',
         'checkin_xp',
@@ -24,6 +27,8 @@ class AttendanceRule extends Model
     protected $casts = [
         'work_start_time' => 'datetime:H:i',
         'work_end_time' => 'datetime:H:i',
+        'break_start_time' => 'datetime:H:i',
+        'break_end_time' => 'datetime:H:i',
         'work_days' => 'array',
     ];
 }

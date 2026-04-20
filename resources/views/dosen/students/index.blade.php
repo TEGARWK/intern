@@ -13,9 +13,32 @@
                 SUPERVISOR_COMMAND_NET
             </h1>
             <p class="text-xs text-text-dim font-heading uppercase tracking-widest mt-1">
-                Assigned Operatives Roster
+                Assigned Operatives Roster // Sector: <span class="text-system-blue">{{ Auth::user()->batch->name ?? 'ALL_SECTORS' }}</span>
             </p>
         </div>
+
+        <div class="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
+            <!-- Search Access -->
+            <form action="{{ route('dosen.students.index') }}" method="GET" class="relative group w-full sm:w-64">
+                <input type="hidden" name="type" value="{{ $viewType }}">
+                <input type="text" name="search" value="{{ request('search') }}" 
+                       placeholder="Search_Operative..." 
+                       class="w-full bg-white/5 border border-white/10 rounded-lg py-2 pl-10 pr-4 text-xs font-mono text-white focus:outline-none focus:border-system-blue/50 focus:bg-white/10 transition-all">
+                <svg class="absolute left-3 top-2.5 w-4 h-4 text-text-dim group-focus-within:text-system-blue transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+            </form>
+        </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="flex border-b border-white/5 mb-6">
+        <a href="{{ route('dosen.students.index', ['type' => 'assigned']) }}" 
+           class="px-6 py-3 text-[10px] uppercase font-black tracking-[0.2em] transition-all border-b-2 {{ $viewType === 'assigned' ? 'border-system-blue text-system-blue bg-system-blue/5' : 'border-transparent text-text-dim hover:text-white hover:bg-white/5' }}">
+            My_Assigned_Students
+        </a>
+        <a href="{{ route('dosen.students.index', ['type' => 'all_batch']) }}" 
+           class="px-6 py-3 text-[10px] uppercase font-black tracking-[0.2em] transition-all border-b-2 {{ $viewType === 'all_batch' ? 'border-system-blue text-system-blue bg-system-blue/5' : 'border-transparent text-text-dim hover:text-white hover:bg-white/5' }}">
+            All_Batch_Operatives
+        </a>
     </div>
 
     <!-- Student Table -->

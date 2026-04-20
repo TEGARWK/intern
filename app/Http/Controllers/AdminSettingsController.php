@@ -56,6 +56,7 @@ class AdminSettingsController extends Controller
             $attendanceFields = [
                 'work_start_time', 'work_end_time', 'min_work_minutes', 
                 'late_tolerance_minutes', 'early_leave_tolerance_minutes',
+                'break_start_time', 'break_end_time', 'max_overtime_minutes',
                 'checkin_xp', 'checkout_xp', 'checkout_xp_multiplier', 'overtime_xp', 'penalty_xp'
             ];
 
@@ -84,6 +85,8 @@ class AdminSettingsController extends Controller
                 // Handle Time Fields (Set default if empty)
                 if (empty($attendanceData['work_start_time'])) $attendanceData['work_start_time'] = '08:00';
                 if (empty($attendanceData['work_end_time'])) $attendanceData['work_end_time'] = '17:00';
+                if (empty($attendanceData['break_start_time'])) $attendanceData['break_start_time'] = '12:00';
+                if (empty($attendanceData['break_end_time'])) $attendanceData['break_end_time'] = '13:00';
                 
                 $rule->fill($attendanceData);
 

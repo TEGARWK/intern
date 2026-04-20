@@ -160,7 +160,111 @@
                 @endforelse
             </div>
         </div>
+    </div>
+
+    <!-- 3. MISSION & ATTENDANCE GRIDS -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
         
+        <!-- ACTIVE MISSIONS / TASKS -->
+        <div class="lg:col-span-2 glass-panel p-6 rounded-xl border-t-2 border-t-green-500 relative overflow-hidden flex flex-col min-h-[300px]">
+             <h4 class="text-sm font-heading font-bold text-green-400 mb-4 border-b border-white/10 pb-3 tracking-widest uppercase flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                Mission_Operational_Status
+            </h4>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                @forelse($student->missionMembers as $member)
+                    <div class="bg-bg-deep/50 border border-white/5 p-4 rounded-lg relative group transition-all hover:border-green-500/30">
+                        <div class="flex justify-between items-start mb-3">
+                            <h5 class="text-xs font-bold text-white uppercase tracking-wider truncate mr-2">{{ $member->mission->title }}</h5>
+                            <span class="px-1.5 py-0.5 text-[8px] font-black uppercase tracking-tighter rounded {{ $member->status == 'completed' ? 'bg-green-500 text-bg-deep' : 'bg-system-blue/20 text-system-blue' }}">
+                                {{ $member->status }}
+                            </span>
+                        </div>
+                        
+                        <div class="space-y-2">
+                            <div class="flex justify-between text-[10px] font-mono">
+                                <span class="text-text-dim">CONTRIBUTION</span>
+                                <span class="text-green-400">{{ $member->contribution_percentage }}%</span>
+                            </div>
+                            <div class="w-full h-1 bg-white/5 rounded-full overflow-hidden">
+                                <div class="h-full bg-green-500 shadow-[0_0_10px_#22c55e]" style="width: {{ $member->contribution_percentage }}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                @empty
+                    <div class="col-span-2 p-10 border border-dashed border-white/10 rounded flex flex-col items-center justify-center opacity-40">
+                        <svg class="w-8 h-8 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+                        <span class="text-[10px] uppercase tracking-[0.2em]">NO_MISSIONS_ASSIGNED</span>
+                    </div>
+                @endforelse
+            </div>
+        </div>
+
+        <!-- RECENT ATTENDANCE LOGS -->
+        <div class="lg:col-span-1 glass-panel p-6 rounded-xl border-t-2 border-t-system-blue relative overflow-hidden flex flex-col">
+            <h4 class="text-sm font-heading font-bold text-system-blue mb-4 border-b border-white/10 pb-3 tracking-widest uppercase flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                Attendance_Log_Stream
+            </h4>
+
+            <div class="space-y-3 flex-1 overflow-y-auto custom-scrollbar pr-1">
+                @forelse($student->attendanceLogs as $log)
+                    <div class="flex items-center gap-3 p-2 rounded hover:bg-white/5 transition-all">
+                        <div class="w-8 h-8 rounded bg-white/5 flex items-center justify-center shrink-0">
+                            @if($log->scan_type == 'check_in') <svg class="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path></svg>
+                            @elseif($log->scan_type == 'check_out') <svg class="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path></svg>
+                            @elseif($log->scan_type == 'work_stop') <svg class="w-4 h-4 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H10a1 1 0 01-1-1v-4z"></path></svg>
+                            @else <svg class="w-4 h-4 text-system-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                            @endif
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex justify-between items-center text-[10px] font-mono">
+                                <span class="text-white uppercase">{{ str_replace('_', ' ', $log->scan_type) }}</span>
+                                <span class="text-text-dim">{{ $log->scan_time->format('H:i') }}</span>
+                            </div>
+                            <p class="text-[8px] text-text-dim uppercase tracking-tighter">{{ $log->scan_time->format('d M Y') }}</p>
+                        </div>
+                    </div>
+                @empty
+                    <div class="p-8 text-center opacity-30 text-[10px] uppercase font-mono tracking-widest">
+                        NO_LOGS_CAPTURED
+                    </div>
+                @endforelse
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. DAILY JOURNAL PREVIEW -->
+    <div class="glass-panel p-6 rounded-xl border-t-2 border-t-system-gold relative overflow-hidden mt-6 flex flex-col">
+        <h4 class="text-sm font-heading font-bold text-system-gold mb-4 border-b border-white/10 pb-3 tracking-widest uppercase flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5s3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path></svg>
+            Recent_Daily_Journal_Entries
+        </h4>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+            @php
+                $recentLogs = $student->weeklyReports->flatMap->dailyLogs->sortByDesc('date')->take(6);
+            @endphp
+
+            @forelse($recentLogs as $log)
+                <div class="bg-bg-deep/40 border border-white/5 p-4 rounded-lg border-l-2 border-l-system-gold/50 group hover:border-system-gold/30 transition-all flex flex-col">
+                    <div class="flex justify-between items-center mb-3">
+                        <span class="text-[10px] font-bold text-system-gold uppercase tracking-widest">{{ $log->date->format('l, d M') }}</span>
+                        <span class="text-[9px] font-mono text-text-dim bg-white/5 px-2 py-0.5 rounded italic">
+                            {{ \Carbon\Carbon::parse($log->start_time)->format('H:i') }} - {{ \Carbon\Carbon::parse($log->end_time)->format('H:i') }}
+                        </span>
+                    </div>
+                    <p class="text-xs text-gray-300 leading-relaxed font-body italic line-clamp-4">
+                        "{{ $log->activity }}"
+                    </p>
+                </div>
+            @empty
+                <div class="col-span-full p-12 text-center border border-dashed border-white/10 rounded opacity-30">
+                    <span class="text-[10px] uppercase tracking-[0.2em] font-mono">NO_JOURNAL_DATA_STREAMING</span>
+                </div>
+            @endforelse
+        </div>
     </div>
 </div>
 @endsection

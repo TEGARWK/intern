@@ -159,7 +159,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
     Route::post('/settings/mainframe', [App\Http\Controllers\AdminSettingsController::class, 'update'])->name('admin.settings.mainframe.update');
 });
 
-Route::middleware(['auth', 'role:petugas'])->prefix('petugas')->group(function () {
+Route::middleware(['auth', 'role:petugas,admin'])->prefix('petugas')->group(function () {
     Route::get('/scan', function () {
         return view('petugas.scan');
     })->name('petugas.scan');

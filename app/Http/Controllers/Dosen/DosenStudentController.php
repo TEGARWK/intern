@@ -15,20 +15,33 @@ class DosenStudentController extends Controller
      */
     public function myStudents(Request $request)
     {
-        $dosen_batch_id = Auth::user()->batch_id;
+        $dosen_user = Auth::user();
+        $dosen_id = $dosen_user->id;
+        $viewType = $request->get('type', 'assigned'); // 'assigned' or 'all_batch'
 
-        // Mengambil seluruh mahasiswa yang berada pada batch yang sama dengan Dosen
-        $query = Intern::with(['batch', 'user'])->where('batch_id', $dosen_batch_id);
+        // Ambil batch dari Dosen, atau jika kosong ambil dari mahasiswa bimbingannya yang pertama
+        $dosen_batch_id = $dosen_user->batch_id;
+        if (!$dosen_batch_id) {
+            $firstAssigned = Intern::where('dosen_id', $dosen_id)->first();
+            $dosen_batch_id = $firstAssigned ? $firstAssigned->batch_id : null;
+        }
+
+        $query = Intern::with(['batch', 'user']);
         
-        // Tetap menyertakan filter opsional dari request bila sewaktu-waktu ditambahkan filter UI,
-        // namun untuk Dosen biasanya ini sudah difilter by exact batch di atas.
-        if ($request->has('batch_id') && $request->batch_id == $dosen_batch_id) {
-            $query->where('batch_id', $request->batch_id);
+        if ($viewType === 'all_batch' && $dosen_batch_id) {
+            $query->where('batch_id', $dosen_batch_id);
+        } else {
+            // Default: Lihat yang bimbingan sendiri dulu
+            $query->where('dosen_id', $dosen_id);
+        }
+
+        if ($request->has('search')) {
+            $query->where('full_name', 'like', '%' . $request->search . '%');
         }
 
         $students = $query->paginate(20);
 
-        return view('dosen.students.index', compact('students'));
+        return view('dosen.students.index', compact('students', 'viewType', 'dosen_batch_id'));
     }
 
     /**
@@ -36,14 +49,19 @@ class DosenStudentController extends Controller
      */
     public function studentReports(Request $request)
     {
-        $dosen_batch_id = Auth::user()->batch_id;
+        $dosen_user = Auth::user();
+        $dosen_id = $dosen_user->id;
+        $dosen_batch_id = $dosen_user->batch_id;
 
-        // Mencari laporan yang sudah 'approved' hanya dari mahasiswa pada batch dosen
+        // Mencari laporan dari mahasiswa bimbingan sendiri (dosen_id) OR mahasiswa di batch yang sama
         $reports = WeeklyReport::with(['intern.user', 'dailyLogs'])
-            ->whereHas('intern', function ($query) use ($dosen_batch_id) {
-                $query->where('batch_id', $dosen_batch_id);
+            ->whereHas('intern', function ($query) use ($dosen_id, $dosen_batch_id) {
+                $query->where('dosen_id', $dosen_id);
+                if ($dosen_batch_id) {
+                    $query->orWhere('batch_id', $dosen_batch_id);
+                }
             })
-            ->where('status', 'approved')
+            ->whereIn('status', ['submitted', 'approved']) // Izinkan Dosen lihat yang baru disubmit juga
             ->latest('start_date')
             ->paginate(15);
 
@@ -55,18 +73,29 @@ class DosenStudentController extends Controller
      */
     public function showStudentDetail($intern_id)
     {
-        $dosen_batch_id = Auth::user()->batch_id;
+        $dosen_user = Auth::user();
+        $dosen_id = $dosen_user->id;
+        $dosen_batch_id = $dosen_user->batch_id;
 
-        // Pastikan mahasiswa tersebut benar-benar berada di batch yang sama
+        // Cari mahasiswa dengan filter: Milik bimbingan saya OR berada di batch saya
         $student = Intern::with([
             'user', 
             'batch', 
-            'weeklyReports.dailyLogs',  // Riwayat laporan mingguan
-            'leaveRequests',            // Riwayat izin (sudah ada)
-            'pointsLogs',               // Cek XP / Gamifikasi
-            'wallets.transactions'      // Riwayat transaksi dompet (Reward)
+            'weeklyReports.dailyLogs',  
+            'leaveRequests',            
+            'pointsLogs',               
+            'wallets.transactions',
+            'missionMembers.mission',   
+            'attendanceLogs' => function($q) {
+                $q->orderBy('scan_time', 'desc')->take(20); 
+            }
         ])
-        ->where('batch_id', $dosen_batch_id)
+        ->where(function($query) use ($dosen_id, $dosen_batch_id) {
+            $query->where('dosen_id', $dosen_id);
+            if ($dosen_batch_id) {
+                $query->orWhere('batch_id', $dosen_batch_id);
+            }
+        })
         ->findOrFail($intern_id);
 
         return view('dosen.students.show', compact('student'));
@@ -77,15 +106,21 @@ class DosenStudentController extends Controller
      */
     public function showLogbookDetail(WeeklyReport $weeklyReport)
     {
-        $dosen_batch_id = Auth::user()->batch_id;
+        $dosen_user = Auth::user();
+        $dosen_id = $dosen_user->id;
+        $dosen_batch_id = $dosen_user->batch_id;
 
-        // Pastikan laporan ini milik mahasiswa yang berada pada batch yang sama dengan Dosen
-        if ($weeklyReport->intern->batch_id !== $dosen_batch_id) {
+        // Pastikan laporan ini milik mahasiswa bimbingannya ATAU mahasiswa dalam batch yang sama
+        $isAssigned = $weeklyReport->intern->dosen_id === $dosen_id;
+        $isSameBatch = $dosen_batch_id && ($weeklyReport->intern->batch_id === $dosen_batch_id);
+
+        if (!$isAssigned && !$isSameBatch) {
             abort(403, 'Akses ditolak: Mahasiswa bukan bimbingan Anda.');
         }
 
-        if ($weeklyReport->status !== 'approved') {
-            abort(403, 'Akses ditolak: Hanya laporan berstatus approved yang dapat diakses.');
+        // Dosen bisa melihat laporan submitted, approved, atau yang sedang revisi
+        if (!in_array($weeklyReport->status, ['submitted', 'approved', 'revision'])) {
+            abort(403, 'Akses ditolak: Laporan belum dapat diakses.');
         }
 
         $dailyLogs = $weeklyReport->dailyLogs->sortBy('start_time')->groupBy(function($item) {
@@ -105,15 +140,20 @@ class DosenStudentController extends Controller
      */
     public function exportPdf(WeeklyReport $weeklyReport)
     {
-        $dosen_batch_id = Auth::user()->batch_id;
+        $dosen_user = Auth::user();
+        $dosen_id = $dosen_user->id;
+        $dosen_batch_id = $dosen_user->batch_id;
 
-        // Pastikan laporan ini milik mahasiswa yang berada pada batch yang sama dengan Dosen
-        if ($weeklyReport->intern->batch_id !== $dosen_batch_id) {
+        // Pastikan laporan ini milik mahasiswa bimbingannya ATAU mahasiswa dalam batch yang sama
+        $isAssigned = $weeklyReport->intern->dosen_id === $dosen_id;
+        $isSameBatch = $dosen_batch_id && ($weeklyReport->intern->batch_id === $dosen_batch_id);
+
+        if (!$isAssigned && !$isSameBatch) {
             abort(403, 'Akses ditolak: Mahasiswa bukan bimbingan Anda.');
         }
 
-        if ($weeklyReport->status !== 'approved') {
-            abort(403, 'Akses ditolak: Hanya laporan berstatus approved yang dapat diakses.');
+        if (!in_array($weeklyReport->status, ['submitted', 'approved'])) {
+            abort(403, 'Akses ditolak: Hanya laporan berstatus submitted atau approved yang dapat di-export.');
         }
 
         $weeklyReport->load('dailyLogs');

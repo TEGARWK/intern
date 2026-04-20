@@ -177,7 +177,7 @@
                 <h3 class="text-xs font-heading font-bold uppercase tracking-widest text-text-dim">Attendance Protocol</h3>
                 <span class="px-2 py-0.5 rounded text-[8px] uppercase font-bold 
                     {{ $status === 'working' ? 'bg-green-500/20 text-green-500 border border-green-500/30' : 
-                       ($status === 'overtime' ? 'bg-purple-500/20 text-purple-500 border border-purple-500/30 animate-pulse' : 
+                       ($status === 'overtime' ? 'bg-orange-500/20 text-orange-500 border border-orange-500/30 animate-pulse-slow' : 
                        ($status === 'on_break' ? 'bg-yellow-500/20 text-yellow-500 border border-yellow-500/30' : 
                        ($status === 'finished' ? 'bg-white/10 text-white/50' : 'bg-system-blue/20 text-system-blue'))) }}">
                     {{ str_replace('_', ' ', strtoupper($status)) }}
@@ -185,20 +185,24 @@
             </div>
             
             <div class="flex flex-col items-center">
-                <div class="relative w-40 h-40 mb-6" id="attendance-timer" data-seconds="{{ $totalSeconds ?? 0 }}" data-status="{{ $status }}">
+                <div class="relative w-40 h-40 mb-6 rounded-full {{ $status === 'overtime' ? 'shadow-[0_0_30px_rgba(249,115,22,0.2)]' : '' }}" 
+                     id="attendance-timer" 
+                     data-seconds="{{ $totalSeconds ?? 0 }}" 
+                     data-status="{{ $status }}"
+                     data-work-end="{{ $rules->work_end_time->format('H:i') }}">
                     <svg class="w-full h-full transform -rotate-90">
                         <circle cx="80" cy="80" r="70" stroke="currentColor" stroke-width="8" fill="transparent" class="text-white/5" />
                         <circle id="progress-ring" cx="80" cy="80" r="70" stroke="currentColor" stroke-width="8" fill="transparent"
                                 stroke-dasharray="440" stroke-dashoffset="440" stroke-linecap="round"
-                                class="text-primary transition-all duration-1000" />
+                                class="{{ $status === 'overtime' ? 'text-orange-500' : 'text-primary' }} transition-all duration-1000" />
                     </svg>
                     <div class="absolute inset-0 flex flex-col items-center justify-center">
-                        <span id="timer-display" class="text-2xl font-heading font-bold text-white font-mono tracking-wider">
+                        <span id="timer-display" class="text-2xl font-heading font-bold text-white font-mono tracking-wider {{ $status === 'overtime' ? 'text-orange-400' : '' }}">
                             00:00:00
                         </span>
-                        <span class="text-xs uppercase tracking-widest text-text-dim mt-1">
-                            @if($status === 'working') <span class="text-green-500 animate-pulse">● REC</span>
-                            @elseif($status === 'overtime') <span class="text-purple-500 animate-pulse">● OVERTIME</span>
+                        <span class="text-[9px] uppercase tracking-widest text-text-dim mt-1 font-black">
+                            @if($status === 'working') <span class="text-green-500 animate-pulse">● REGULAR</span>
+                            @elseif($status === 'overtime') <span class="text-orange-500 animate-pulse">● OVERTIME</span>
                             @elseif($status === 'on_break') <span class="text-yellow-500">II PAUSED</span>
                             @elseif($status === 'standby') <span class="text-system-blue">STANDBY</span>
                             @else READY
@@ -206,17 +210,27 @@
                         </span>
                     </div>
                 </div>
+                
+                @if($status === 'overtime')
+                <div class="mb-4 px-3 py-1 bg-orange-500/10 border border-orange-500/20 rounded-full animate-bounce">
+                    <span class="text-[9px] font-black text-orange-500 uppercase tracking-tighter">Bonus: {{ $rules->overtime_xp }} XP / Hour</span>
+                </div>
+                @endif
+
 
                 <div class="relative w-full text-center">
                     @if($status === 'not_started')
-                        <form action="{{ route('intern.attendance.checkin') }}" method="POST">
-                            @csrf
-                            <button type="submit" class="w-full py-3 bg-system-blue text-bg-deep font-heading font-bold uppercase tracking-widest rounded hover:bg-white transition-all shadow-lg hover:shadow-[0_0_20px_#00A8FF]">
-                                CHECK IN
+                        <div class="space-y-3">
+                            <button disabled class="w-full py-3 bg-white/5 border border-white/10 text-white/20 font-heading font-bold uppercase tracking-widest rounded cursor-not-allowed flex items-center justify-center gap-2">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                                START WORK
                             </button>
-                        </form>
+                            <p class="text-[8px] text-system-danger font-black uppercase tracking-widest animate-pulse">
+                                [ SYSTEM_LOCKED: Awaiting Entry Scan from Petugas ]
+                            </p>
+                        </div>
                     @elseif($status === 'standby')
-                        <div class="grid grid-cols-2 gap-3">
+                        <div class="w-full">
                             @if($totalSeconds >= 28800)
                                 <form action="{{ route('intern.attendance.overtime_start') }}" method="POST">
                                     @csrf
@@ -232,35 +246,53 @@
                                     </button>
                                 </form>
                             @endif
-                            <form action="{{ route('intern.attendance.checkout') }}" method="POST">
-                                @csrf
-                                <button type="submit" class="w-full py-3 bg-system-danger/10 border border-system-danger text-system-danger font-heading font-bold uppercase tracking-widest rounded hover:bg-system-danger hover:text-white transition-all">
-                                    CHECK OUT
-                                </button>
-                            </form>
                         </div>
                     @elseif($status === 'working' || $status === 'overtime')
-                        <div class="grid grid-cols-2 gap-3">
+                        <div class="w-full space-y-3">
+                            <!-- Work Protocol: Break Controls -->
+                            <div class="w-full">
+                                @if($status === 'working')
+                                    @if($canTakeBreak)
+                                        <form action="{{ route('intern.attendance.break_start') }}" method="POST">
+                                            @csrf
+                                            <button type="submit" class="w-full py-3 bg-yellow-500/10 border border-yellow-500 text-yellow-500 font-heading font-bold uppercase tracking-widest rounded hover:bg-yellow-500 hover:text-black transition-all shadow-lg hover:shadow-[0_0_15px_rgba(234,179,8,0.3)] flex items-center justify-center gap-2">
+                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                                TAKE BREAK
+                                            </button>
+                                        </form>
+                                    @elseif($hasTakenBreak)
+                                        <div class="w-full py-3 bg-white/5 border border-white/10 text-white/20 font-heading font-bold uppercase tracking-widest rounded cursor-not-allowed flex items-center justify-center gap-2">
+                                            <svg class="w-3 h-3 text-green-500/50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                                            BREAK COMPLETED
+                                        </div>
+                                    @else
+                                        <div class="w-full py-3 bg-white/5 border border-white/10 text-white/20 font-heading font-bold uppercase tracking-widest rounded cursor-not-allowed flex items-center justify-center gap-2">
+                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                            SCHEDULED BREAK ({{ \Carbon\Carbon::parse($rules->break_start_time)->format('H:i') }})
+                                        </div>
+                                    @endif
+                                @endif
+                            </div>
+
+                            <!-- Work Protocol: Termination -->
                             <form action="{{ route('intern.attendance.work_stop') }}" method="POST">
                                 @csrf
-                                <button class="w-full py-3 bg-yellow-500/10 border border-yellow-500 text-yellow-500 font-heading font-bold uppercase tracking-widest rounded hover:bg-yellow-500 hover:text-black transition-all">
-                                    {{ $status === 'overtime' ? 'STOP OVERTIME' : 'STOP WORK' }}
-                                </button>
-                            </form>
-                            <form action="{{ route('intern.attendance.checkout') }}" method="POST">
-                                @csrf
-                                <button class="w-full py-3 bg-system-danger/10 border border-system-danger text-system-danger font-heading font-bold uppercase tracking-widest rounded hover:bg-system-danger hover:text-white transition-all">
-                                    CHECK OUT
+                                <button type="submit" class="w-full py-3 bg-red-500/10 border border-red-500 text-red-500 font-heading font-bold uppercase tracking-widest rounded hover:bg-red-500 hover:text-white transition-all shadow-lg hover:shadow-[0_0_15px_rgba(239,68,68,0.3)] flex items-center justify-center gap-2">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                    STOP WORK
                                 </button>
                             </form>
                         </div>
                     @elseif($status === 'on_break')
-                        <form action="{{ route('intern.attendance.break_end') }}" method="POST">
-                            @csrf
-                            <button class="w-full py-3 bg-green-500 text-bg-deep font-heading font-bold uppercase tracking-widest rounded hover:bg-white transition-all shadow-[0_0_20px_#22c55e] animate-pulse">
-                                RESUME WORK
-                            </button>
-                        </form>
+                        <div class="w-full">
+                            <form action="{{ route('intern.attendance.break_end') }}" method="POST">
+                                @csrf
+                                <button type="submit" class="w-full py-3 bg-green-500 text-bg-deep font-heading font-bold uppercase tracking-widest rounded hover:bg-white transition-all shadow-[0_0_20px_#22c55e] animate-pulse flex items-center justify-center gap-2">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                    RESUME WORK
+                                </button>
+                            </form>
+                        </div>
                     @else
                         <div class="py-3 bg-white/5 border border-white/10 text-text-dim font-heading font-bold uppercase tracking-widest rounded cursor-not-allowed">
                             SHIFT ENDED
@@ -271,13 +303,29 @@
             
             @if(session('success'))
                 <div class="absolute inset-0 bg-black/80 flex items-center justify-center z-20 backdrop-blur-sm animate-fade-in-out" onclick="this.style.display='none'">
-                     <div class="text-center">
-                        <h3 class="text-system-blue font-bold text-xl font-heading mb-2">STATUS UPDATED</h3>
-                        <p class="text-xs text-white">{{ session('success') }}</p>
-                        <p class="text-[8px] text-text-dim mt-4">Click to dismiss</p>
+                     <div class="text-center p-6">
+                        <div class="w-16 h-16 bg-system-blue/20 rounded-full flex items-center justify-center mx-auto mb-4 border border-system-blue/50">
+                            <svg class="w-8 h-8 text-system-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                        </div>
+                        <h3 class="text-system-blue font-bold text-xl font-heading mb-2 uppercase tracking-tighter">PROTOCOL_UPDATED</h3>
+                        <p class="text-xs text-white max-w-[200px] mx-auto">{{ session('success') }}</p>
+                        <p class="text-[8px] text-text-dim mt-6 uppercase tracking-widest animate-pulse">Click to dismiss</p>
                      </div>
                 </div>
             @endif
+
+            <template id="overtime-alert">
+                <div class="absolute inset-0 bg-orange-600/90 flex items-center justify-center z-50 backdrop-blur-md animate-system-boot">
+                     <div class="text-center p-6">
+                        <div class="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-6 border-4 border-white animate-bounce-slow">
+                            <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        </div>
+                        <h3 class="text-white font-black text-2xl font-heading mb-2 uppercase tracking-tighter shadow-black">OVERTIME_PROTOCOL</h3>
+                        <p class="text-sm text-white/90 font-bold max-w-[240px] mx-auto mb-8">Standard shift ended. Overtime mode engaged. Earn bonus XP now.</p>
+                        <button onclick="window.location.reload()" class="px-8 py-3 bg-white text-orange-600 font-black uppercase text-xs rounded-full shadow-2xl hover:scale-110 transition-transform">ACKNOWLEDGE</button>
+                     </div>
+                </div>
+            </template>
         </div>
     </div>
 
@@ -646,9 +694,27 @@
             const ring = document.getElementById('progress-ring');
             const display = document.getElementById('timer-display');
             let totalSeconds = parseInt(container.dataset.seconds);
-            const status = container.dataset.status;
-            const targetSeconds = 28800; // 8 Hours
+            let status = container.dataset.status;
+            let workEndTime = container.dataset.workEnd; // e.g. "17:00"
+            const targetSeconds = 28800; // 8 Hours (Used for circle progress only)
             const circumference = 440;
+
+            function checkOvertimeTransition() {
+                if (status === 'working') {
+                    const now = new Date();
+                    const [hEnd, mEnd] = workEndTime.split(':').map(Number);
+                    const graceLimit = new Date();
+                    graceLimit.setHours(hEnd, mEnd + 10, 0, 0); // Grace period: 10 mins
+
+                    if (now > graceLimit) {
+                        // REVEAL OVERTIME MODAL
+                        const template = document.getElementById('overtime-alert');
+                        const clone = template.content.cloneNode(true);
+                        container.closest('.glass-panel').appendChild(clone);
+                        status = 'overtime'; // Prevent multiple triggers
+                    }
+                }
+            }
 
             function updateUI() {
                 const h = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
@@ -664,17 +730,18 @@
                 setInterval(() => {
                     totalSeconds++;
                     updateUI();
+                    
+                    // Check for dynamic transitions every minute
+                    if (totalSeconds % 60 === 0) {
+                        checkOvertimeTransition();
+                    }
 
-                    // Auto-stop mechanics: When exactly reaching 8 hours (28800s) on normal work, trigger API
-                    if (status === 'working' && totalSeconds === 28800) {
+                    // Auto-stop mechanics: Max 4 hours overtime (14400s)
+                    if (status === 'overtime' && {{ $overtimeMinutes ?? 0 }} >= 240) {
                         fetch(`{{ route('intern.attendance.auto_stop') }}`, {
                             method: 'POST',
-                            headers: {
-                                'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                            }
-                        }).then(() => {
-                            window.location.reload();
-                        });
+                            headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' }
+                        }).then(() => window.location.reload());
                     }
                 }, 1000);
             }

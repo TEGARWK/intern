@@ -402,6 +402,19 @@
                                 </div>
                             </div>
 
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-white/5">
+                                <div class="space-y-2">
+                                    <label class="block text-[10px] font-bold text-yellow-500 uppercase tracking-widest">Break_Start</label>
+                                    <input type="time" name="break_start_time" value="{{ \Carbon\Carbon::parse($rule->break_start_time)->format('H:i') }}" required
+                                        class="w-full bg-bg-deep border border-yellow-500/20 rounded-lg px-4 py-3 text-sm text-white focus:border-yellow-500 outline-none transition-all focus:shadow-[0_0_10px_rgba(234,179,8,0.2)]">
+                                </div>
+                                <div class="space-y-2">
+                                    <label class="block text-[10px] font-bold text-yellow-500 uppercase tracking-widest">Break_End</label>
+                                    <input type="time" name="break_end_time" value="{{ \Carbon\Carbon::parse($rule->break_end_time)->format('H:i') }}" required
+                                        class="w-full bg-bg-deep border border-yellow-500/20 rounded-lg px-4 py-3 text-sm text-white focus:border-yellow-500 outline-none transition-all focus:shadow-[0_0_10px_rgba(234,179,8,0.2)]">
+                                </div>
+                            </div>
+
                             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div class="space-y-2">
                                     <label class="block text-[10px] font-bold text-text-dim uppercase tracking-widest">Min_Work (min)</label>
@@ -417,6 +430,16 @@
                                     <label class="block text-[10px] font-bold text-text-dim uppercase tracking-widest">Early_Leave</label>
                                     <input type="number" name="early_leave_tolerance_minutes" value="{{ $rule->early_leave_tolerance_minutes }}" required
                                         class="w-full bg-bg-deep border border-white/10 rounded-lg px-4 py-3 text-sm text-white focus:border-system-gold outline-none transition-all">
+                                </div>
+                            </div>
+
+                            <div class="pt-4 border-t border-white/5">
+                                <div class="space-y-2">
+                                    <label class="block text-[10px] font-bold text-orange-500 uppercase tracking-widest">Max_Overtime_Limit (Minutes)</label>
+                                    <input type="number" name="max_overtime_minutes" value="{{ $rule->max_overtime_minutes }}" required
+                                        class="w-full bg-bg-deep border border-orange-500/20 rounded-lg px-4 py-3 text-sm text-white focus:border-orange-500 outline-none transition-all focus:shadow-[0_0_10px_rgba(249,115,22,0.2)]"
+                                        placeholder="Default: 240 (4 hours)">
+                                    <p class="text-[9px] text-text-dim italic uppercase tracking-tighter opacity-50">Sistem akan melakukan AUTO-STOP jika magang melewati batas waktu ini demi keamanan koin.</p>
                                 </div>
                             </div>
 

@@ -4,9 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Traits\HandlesAttendanceTime;
+use Carbon\Carbon;
 
 class InternController extends Controller
 {
+    use HandlesAttendanceTime;
+
     public function dashboard()
     {
         $intern = \App\Models\Intern::where('user_id', Auth::id())->first();
@@ -19,16 +23,13 @@ class InternController extends Controller
         $lastLog = $todayLogs->first();
         $status = 'not_started'; // not_started, standby, working, on_break, finished
 
-        $totalSeconds = 0;
-        $tempStart = null;
-
         if ($lastLog) {
             if ($lastLog->scan_type === 'check_in') {
                 $status = 'standby';
-            } elseif ($lastLog->scan_type === 'work_start' || $lastLog->scan_type === 'break_end') {
+            } elseif ($lastLog->scan_type === 'work_start' || $lastLog->scan_type === 'break_end' || $lastLog->scan_type === 'overtime_start') {
                 $status = 'working';
             } elseif ($lastLog->scan_type === 'work_stop') {
-                $status = 'standby';
+                $status = 'finished';
             } elseif ($lastLog->scan_type === 'break_start') {
                 $status = 'on_break';
             } elseif ($lastLog->scan_type === 'check_out') {
@@ -36,46 +37,43 @@ class InternController extends Controller
             }
         }
 
-        // Calculate worked time from logs
-        // Sort ascending to process chronologically
-        $sortedLogs = $todayLogs->sortBy('scan_time');
+        // 1. Calculate Breakdown using Trait
+        $breakdown = $this->calculateWorkBreakdown($intern->id, Carbon::today(), now());
+        $totalSeconds = $breakdown['total_hours'] * 3600;
         
-        foreach ($sortedLogs as $log) {
-            // Update tempStart on work_start, break_end, or overtime_start
-            if (in_array($log->scan_type, ['work_start', 'break_end', 'overtime_start'])) {
-                $tempStart = $log->scan_time;
-                if ($log->scan_type === 'overtime_start') {
-                    $status = 'working'; // Overtime functions as working
-                }
-            } elseif (in_array($log->scan_type, ['work_stop', 'break_start', 'check_out']) && $tempStart) {
-                $totalSeconds += $tempStart->diffInSeconds($log->scan_time);
-                $tempStart = null;
-                
-                if ($log->scan_type === 'work_stop' && $log->flag_reason === 'AUTO_STOP_8_HOURS') {
-                    $status = 'standby'; 
-                }
+        // 2. Rules for States
+        $rules = \App\Models\AttendanceRule::first();
+        $workEnd = Carbon::parse($rules->work_end_time)->setDateFrom(Carbon::today());
+        $graceEnd = $workEnd->copy()->addMinutes(20);
+        $maxOvertime = $workEnd->copy()->addMinutes($rules->max_overtime_minutes ?? 240);
+
+        // 3. Dynamic Status Detection & Auto-Stop
+        if ($status === 'working' || $status === 'overtime') {
+            if (now()->gt($maxOvertime)) {
+                // AUTO STOP TRIGGER
+                $this->triggerAutoStop($intern->id, $maxOvertime);
+                return redirect()->route('intern.dashboard')->with('warning', 'SYSTEM_AUTO_STOP: Overtime limit exceeded. Session closed for safety.');
+            } elseif (now()->gt($graceEnd)) {
+                $status = 'overtime';
             }
         }
 
-        // If currently working, add time since last start to now
-        if ($status === 'working' && $tempStart) {
-            $totalSeconds += $tempStart->diffInSeconds(now());
-        }
+        // 4. Break Protocol Restrictions
+        $hasTakenBreak = $todayLogs->where('scan_type', 'break_start')->isNotEmpty();
+        
+        $breakStart = \Carbon\Carbon::parse($rules->break_start_time)->setDateFrom(\Carbon\Carbon::today());
+        $breakEnd = \Carbon\Carbon::parse($rules->break_end_time)->setDateFrom(\Carbon\Carbon::today());
 
-        // Check if user has an active overtime session
-        $hasActiveOvertime = $todayLogs->where('scan_type', 'overtime_start')
-            ->where('scan_time', '>=', $todayLogs->where('scan_type', 'work_stop')->max('scan_time') ?? \Carbon\Carbon::today())
-            ->isNotEmpty();
+        // Window: 15 minutes before official start until official end
+        $isBreakWindow = now()->between(
+            $breakStart->copy()->subMinutes(15),
+            $breakEnd
+        );
+        $canTakeBreak = !$hasTakenBreak && $isBreakWindow;
 
-        if ($hasActiveOvertime) {
-            $status = 'overtime';
-        }
+        $isOvertimeMode = now()->gt($graceEnd);
+        $overtimeMinutes = $breakdown['overtime_minutes'];
 
-        // OVERRIDE: If total time >= 8 hours (28800 sec) and they haven't explicitly started overtime, cap at 28800
-        if ($totalSeconds >= 28800 && $status === 'working' && !$hasActiveOvertime) {
-            $status = 'standby';
-            $totalSeconds = 28800; // Cap at 8 hrs
-        }
 
         // Calculate total XP from logs
         $totalXp = \App\Models\PointsLog::where('intern_id', $intern->id)->sum('points');
@@ -130,7 +128,12 @@ class InternController extends Controller
             'recentLogs',
             'leaderboard',
             'myRank',
-            'rankUpNotification'
+            'rankUpNotification',
+            'isOvertimeMode',
+            'overtimeMinutes',
+            'rules',
+            'canTakeBreak',
+            'hasTakenBreak'
         ));
     }
 
@@ -220,5 +223,24 @@ class InternController extends Controller
         }
 
         return back()->with('success', 'Claim request transmitted to headquarters.');
+    }
+
+    /**
+     * Helper: Trigger Auto-Stop when overtime limit is reached
+     */
+    private function triggerAutoStop($internId, $stopTime)
+    {
+        // 1. Create work_stop log
+        \App\Models\AttendanceLog::create([
+            'intern_id' => $internId,
+            'petugas_id' => 2, // System auto-stop
+            'scan_type' => 'work_stop',
+            'scan_time' => $stopTime,
+            'status' => 'flagged',
+            'flag_reason' => 'AUTO_STOP_OVERTIME_LIMIT'
+        ]);
+
+        // 2. Settle XP automatically
+        $this->settleAttendanceXP($internId);
     }
 }

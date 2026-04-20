@@ -7,19 +7,25 @@ use App\Models\Intern;
 use Illuminate\Http\Request;
 use App\Models\AttendanceLog;
 use App\Models\AttendanceRule;
+use App\Traits\HandlesAttendanceTime;
 use Illuminate\Support\Facades\Auth;
 
 class AttendanceController extends Controller
 {
+    use HandlesAttendanceTime;
+
     public function checkIn(Request $request)
     {
         $intern = Intern::where('user_id', Auth::id())->firstOrFail();
         $now = Carbon::now();
         $today = Carbon::today();
 
-        // 1. Holiday & Weekend Check
-        if ($this->isHoliday($today) || $today->isWeekend()) {
-            return back()->with('error', 'SYSTEM_LOCKED: No duty cycle required on holidays or weekends.');
+        $rules = AttendanceRule::first();
+        $workDays = $rules->work_days ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+        $currentDay = $now->format('l');
+
+        if ($this->isHoliday($today) || !in_array($currentDay, $workDays)) {
+            return back()->with('error', 'SYSTEM_LOCKED: No duty cycle required on holidays or outside work days.');
         }
         
         // Prevent double check-in
@@ -32,25 +38,29 @@ class AttendanceController extends Controller
             return back()->with('error', 'You have already checked in today.');
         }
 
-        // Check Rules for Late Penalty
+        // Check Rules for Late Penalty & Hard Cut-off
         $rules = AttendanceRule::first();
         $workStart = Carbon::parse($rules->work_start_time);
-        $limit = $workStart->copy()->addMinutes($rules->late_tolerance_minutes ?? 15);
+        $tolerance = $rules->late_tolerance_minutes ?? 30;
+        $limit = $workStart->copy()->addMinutes($tolerance);
         
+        // 2. Hard Cut-off Check (Too late to scan)
+        if ($now->format('H:i:s') > $limit->format('H:i:s')) {
+             return back()->with('error', 'SYSTEM_LOCKED: Entry window closed. You are past the ' . $tolerance . ' min tolerance limit (' . $limit->format('H:i') . ').');
+        }
+
         $status = 'normal';
         $flagReason = null;
         $isLate = false;
 
-        if ($now->gt($limit)) {
+        if ($now->gt($workStart)) {
             $status = 'flagged';
             $flagReason = 'LATE_CHECK_IN';
             $isLate = true;
-            // Use penalty_xp from rules
-            $this->awardXP($intern->id, 'attendance_penalty', $rules->penalty_xp ?? -1);
+            $this->awardXP($intern->id, 'attendance_penalty', $rules->penalty_xp ?? -10);
         }
 
-        // Award points for arrival using checkin_xp from rules
-        $this->awardXP($intern->id, 'attendance_arrival', $rules->checkin_xp ?? 1);
+        $this->awardXP($intern->id, 'attendance_arrival', $rules->checkin_xp ?? 10);
 
         AttendanceLog::create([
             'intern_id' => $intern->id,
@@ -127,6 +137,9 @@ class AttendanceController extends Controller
             'status' => 'normal'
         ]);
 
+        // Settle XP immediately on stop
+        $this->settleAttendanceXP($intern->id);
+
         return back()->with('success', 'SYSTEM: WORK CYCLE SUSPENDED. TIMER PAUSED.');
     }
 
@@ -140,26 +153,24 @@ class AttendanceController extends Controller
             ->orderBy('scan_time', 'desc')
             ->first();
 
-        // If not actively working, ignore
         if (!$lastWorkLog || in_array($lastWorkLog->scan_type, ['work_stop', 'check_out'])) {
             return back();
         }
 
-        // Calculate how much time they have worked
         $now = Carbon::now();
-        $totalHours = $this->calculateWorkHours($intern->id, Carbon::today(), $now);
+        $breakdown = $this->calculateWorkBreakdown($intern->id, Carbon::today(), $now);
         
-        // If they reached / exceeded 8 hours, force a stop exactly at the 8-hour mark (approx)
-        if ($totalHours >= 8) {
+        // Rules: Max 4 hours overtime OR total session cleanup
+        if ($breakdown['overtime_minutes'] >= 240) {
             AttendanceLog::create([
                 'intern_id' => $intern->id,
                 'petugas_id' => 2,
                 'scan_type' => 'work_stop',
-                'scan_time' => Carbon::now(),
+                'scan_time' => $now,
                 'status' => 'flagged',
-                'flag_reason' => 'AUTO_STOP_8_HOURS'
+                'flag_reason' => 'AUTO_STOP_MAX_OVERTIME'
             ]);
-            return back()->with('error', 'SYSTEM: MAXIMUM STANDARD DUTY (8H) REACHED. AUTO-SUSPEND ENGAGED.');
+            return back()->with('error', 'SYSTEM: MAXIMUM OVERTIME (4H) REACHED. SESSION TERMINATED.');
         }
 
         return back();
@@ -189,6 +200,26 @@ class AttendanceController extends Controller
     public function startBreak()
     {
         $intern = Intern::where('user_id', Auth::id())->firstOrFail();
+        $today = Carbon::today();
+        
+        // 1. One Break Per Day Validation
+        $hasTakenBreak = AttendanceLog::where('intern_id', $intern->id)
+            ->whereDate('scan_time', $today)
+            ->where('scan_type', 'break_start')
+            ->exists();
+            
+        if ($hasTakenBreak) {
+            return back()->with('error', 'REST_PROTOCOL_DENIED: You have already utilized your daily break allocation.');
+        }
+
+        // 2. Check if currently Overtime
+        $rules = AttendanceRule::first();
+        $workEnd = Carbon::parse($rules->work_end_time)->setDateFrom($today);
+        $graceEnd = $workEnd->copy()->addMinutes(10);
+        
+        if (Carbon::now()->gt($graceEnd)) {
+            return back()->with('error', 'BREAK_DENIED: Resting protocol is disabled during Overtime mode.');
+        }
         
         AttendanceLog::create([
             'intern_id' => $intern->id,
@@ -257,34 +288,32 @@ class AttendanceController extends Controller
             'flag_reason' => $flagReason
         ]);
 
-        // 3. Calculate Work Hours & Award XP
-        $hoursWorked = $this->calculateWorkHours($intern->id, $today, $now);
+        // 3. Calculate Work Breakdown & Award XP
+        $breakdown = $this->calculateWorkBreakdown($intern->id, $today, $now);
         $minWorkHours = ($rules->min_work_minutes ?? 480) / 60;
+        $hoursWorked = $breakdown['total_hours'];
 
         $xpAwarded = 0;
+        $earnedXp = false;
+        
         if ($hoursWorked >= $minWorkHours) {
-            // Normal checkout base XP
-            $baseXp = $rules->checkout_xp ?? 1;
-            $xpAwarded = $baseXp;
-
-            // Extra Overtime Calculation (+ Overtime XP per full hour over 8)
-            if ($hoursWorked >= 8) {
-                // Determine how many full hours of overtime they completed
-                $overtimeHours = floor($hoursWorked - 8);
-                if ($overtimeHours > 0) {
-                    $overtimeRate = $rules->overtime_xp ?? 8;
-                    $overtimePoints = $overtimeHours * $overtimeRate;
-                    $xpAwarded += $overtimePoints;
-                }
-            }
-
-            $this->awardXP($intern->id, 'attendance_completion', $xpAwarded);
+        // Settle XP (Regular & Overtime)
+        $xpResults = $this->settleAttendanceXP($intern->id);
+        $xpAwarded = $xpResults['regular'] + $xpResults['overtime'];
+        $earnedXp = ($xpAwarded > 0);
         }
 
-        $msg = "SYSTEM: LOGOUT CONFIRMED. +{$xpAwarded} XP AWARDED.";
-        if ($status === 'flagged') {
-            $penalty = abs($rules->penalty_xp ?? 1);
-            $msg .= " [PENALTY: EARLY LEAVE -{$penalty} XP]";
+        // Final output processing
+        $netAward = $xpAwarded + ($status === 'flagged' ? ($rules->penalty_xp ?? -10) : 0);
+        $xpDisplay = $netAward >= 0 ? "+{$netAward}" : "{$netAward}";
+
+        if ($status === 'flagged' && $flagReason === 'EARLY_LEAVE') {
+             $msg = "SYSTEM_WARNING: Early leave detected. Penalty applied. [NET: {$xpDisplay} XP]";
+        } elseif (!$earnedXp) {
+             $msg = "SYSTEM_ALERT: Total duty hours incomplete (< " . floor($minWorkHours) . "h). No completion XP awarded.";
+             return back()->with('warning', $msg);
+        } else {
+             $msg = "SYSTEM: LOGOUT CONFIRMED. [REG: " . round($breakdown['regular_minutes']/60, 1) . "h | OT: " . round($breakdown['overtime_minutes']/60, 1) . "h] [NET: {$xpDisplay} XP] awarded.";
         }
 
         return back()->with('success', $msg);
@@ -317,36 +346,5 @@ class AttendanceController extends Controller
             'points' => $points,
             'reference_id' => Carbon::today()->format('Ymd')
         ]);
-    }
-
-    /**
-     * Helper: Calculate total work hours
-     */
-    private function calculateWorkHours($internId, $date, $checkoutTime)
-    {
-        $logs = AttendanceLog::where('intern_id', $internId)
-            ->whereDate('scan_time', $date)
-            ->orderBy('scan_time', 'asc')
-            ->get();
-
-        $totalSeconds = 0;
-        $tempStart = null;
-
-        foreach ($logs as $log) {
-            // New logic: work sessions start with work_start, break_end, or overtime_start
-            if (in_array($log->scan_type, ['work_start', 'break_end', 'overtime_start'])) {
-                $tempStart = Carbon::parse($log->scan_time);
-            } elseif (in_array($log->scan_type, ['work_stop', 'break_start']) && $tempStart) {
-                $totalSeconds += $tempStart->diffInSeconds(Carbon::parse($log->scan_time));
-                $tempStart = null;
-            }
-        }
-
-        // If they checked out but didn't stop work, close the last session
-        if ($tempStart) {
-            $totalSeconds += $tempStart->diffInSeconds($checkoutTime);
-        }
-
-        return $totalSeconds / 3600;
     }
 }

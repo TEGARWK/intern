@@ -177,9 +177,9 @@ class InternLogbookController extends Controller
 
         $today = Carbon::today();
 
-        if (!in_array($today->dayOfWeek, [Carbon::FRIDAY, Carbon::SATURDAY, Carbon::SUNDAY])) {
-             return back()->with('error', 'Pengumpulan laporan hanya bisa dilakukan pada akhir pekan (Jumat/Sabtu/Minggu).');
-        }
+        // if (!in_array($today->dayOfWeek, [Carbon::FRIDAY, Carbon::SATURDAY, Carbon::SUNDAY])) {
+        //      return back()->with('error', 'Pengumpulan laporan hanya bisa dilakukan pada akhir pekan (Jumat/Sabtu/Minggu).');
+        // }
 
         if ($weeklyReport->status === 'approved') {
             return back()->with('error', 'Laporan sudah disetujui sebelumnya.');

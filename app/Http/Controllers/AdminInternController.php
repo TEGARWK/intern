@@ -313,10 +313,11 @@ class AdminInternController extends Controller
 
     public function downloadIdCard(Intern $intern)
     {
-        $qrCode = base64_encode(QrCode::format('svg')->size(200)->generate($intern->intern_code));
-        $pdf = PDF::loadView('admin.interns.id_card_pdf', compact('intern', 'qrCode'));
+        $qrCodeSvg = QrCode::format('svg')->size(300)->generate($intern->qr_code);
         
-        return $pdf->download("ID_CARD_{$intern->intern_code}.pdf");
+        return response($qrCodeSvg)
+            ->header('Content-Type', 'image/svg+xml')
+            ->header('Content-Disposition', 'attachment; filename="QR_' . $intern->intern_code . '.svg"');
     }
 
     public function destroy(Intern $intern)
